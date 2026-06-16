@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ThreatScan — Analysis Report</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --surface2: #181c23;
+    --border: rgba(255,255,255,0.07);
+    --border-bright: rgba(255,255,255,0.13);
+    --accent: #00d4aa;
+    --accent2: #0099ff;
+    --red: #ff4d4d;
+    --orange: #ff8c42;
+    --yellow: #ffd166;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Inter', sans-serif;
+  }
+  body { font-family: var(--sans); background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* Nav */
+  nav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1rem 2rem; border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: rgba(10,12,16,0.9);
+    backdrop-filter: blur(8px); z-index: 50;
+  }
+  .logo-text { font-size: 18px; font-weight: 600; }
+  .logo-text span { color: var(--accent); }
+  .nav-right { display: flex; gap: 12px; align-items: center; }
+  .badge-live {
+    font-family: var(--mono); font-size: 11px; color: var(--accent);
+    background: rgba(0,212,170,0.1); border: 1px solid rgba(0,212,170,0.2);
+    padding: 3px 10px; border-radius: 20px; display: flex; align-items: center; gap: 6px;
+  }
+  .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .btn-back {
+    font-family: var(--sans); font-size: 13px; font-weight: 500;
+    padding: 7px 16px; border-radius: 7px; border: 1px solid var(--border-bright);
+    background: transparent; color: var(--text); cursor: pointer;
+    text-decoration: none; display: inline-block;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .btn-back:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Layout */
+  .page { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+  .page-header { margin-bottom: 2rem; }
+  .page-header h1 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  .page-header p { font-size: 13px; color: var(--muted); font-family: var(--mono); }
+
+  /* Stat cards */
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-bottom: 2rem; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1.1rem 1.25rem;
+  }
+  .stat-label { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+  .stat-value { font-size: 28px; font-weight: 600; line-height: 1; margin-bottom: 4px; }
+  .stat-sub { font-size: 11px; color: var(--muted); }
+  .danger { color: var(--red); }
+  .warning { color: var(--orange); }
+  .success { color: var(--accent); }
+  .info { color: var(--accent2); }
+
+  /* Charts row */
+  .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 2rem; }
+  @media (max-width: 700px) { .charts-row { grid-template-columns: 1fr; } }
+  .chart-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem;
+  }
+  .chart-card h3 { font-size: 13px; font-weight: 500; color: var(--muted); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .chart-wrap { position: relative; height: 220px; }
+
+  /* Threat bar breakdown */
+  .breakdown { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; margin-bottom: 2rem; }
+  .breakdown h3 { font-size: 13px; font-weight: 500; color: var(--muted); margin-bottom: 1.25rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .threat-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .threat-label { font-size: 13px; font-weight: 500; width: 80px; flex-shrink: 0; }
+  .threat-bar-bg { flex: 1; height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
+  .threat-bar-fill { height: 100%; border-radius: 4px; transition: width 0.8s ease; }
+  .threat-count { font-family: var(--mono); font-size: 12px; color: var(--muted); width: 40px; text-align: right; flex-shrink: 0; }
+  .threat-pct { font-family: var(--mono); font-size: 11px; color: var(--muted); width: 36px; text-align: right; flex-shrink: 0; }
+
+  /* Table */
+  .table-section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .table-header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); }
+  .table-header h3 { font-size: 13px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .filter-row { display: flex; gap: 8px; }
+  .filter-btn {
+    font-family: var(--sans); font-size: 12px; padding: 5px 12px; border-radius: 6px;
+    border: 1px solid var(--border); background: transparent; color: var(--muted);
+    cursor: pointer; transition: all 0.15s;
+  }
+  .filter-btn.active, .filter-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(0,212,170,0.06); }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 500;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface2); }
+
+  .sev-badge {
+    display: inline-block; font-size: 10px; font-weight: 600; padding: 2px 8px;
+    border-radius: 4px; text-transform: uppercase; letter-spacing: 0.05em; font-family: var(--sans);
+  }
+  .sev-critical { background: rgba(255,77,77,0.15); color: #ff6b6b; border: 1px solid rgba(255,77,77,0.2); }
+  .sev-high     { background: rgba(255,140,66,0.12); color: #ff8c42; border: 1px solid rgba(255,140,66,0.2); }
+  .sev-medium   { background: rgba(255,209,102,0.12); color: #ffd166; border: 1px solid rgba(255,209,102,0.2); }
+  .sev-normal   { background: rgba(0,212,170,0.08); color: #00d4aa; border: 1px solid rgba(0,212,170,0.15); }
+
+  .anom-flag { color: var(--red); font-size: 11px; }
+  .conf-bar { display: inline-block; width: 50px; height: 4px; background: var(--surface2); border-radius: 2px; vertical-align: middle; margin-left: 6px; overflow: hidden; }
+  .conf-fill { height: 100%; border-radius: 2px; background: var(--accent); }
+
+  .empty-state { text-align: center; padding: 3rem; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="logo-text">Threat<span>Scan</span></div>
+  <div class="nav-right">
+    <div class="badge-live"><div class="live-dot"></div> Analysis complete</div>
+    <a href="index.html" class="btn-back">&#8592; New scan</a>
+  </div>
+</nav>
+
+<div class="page">
+  <div class="page-header">
+    <h1>Threat Analysis Report</h1>
+    <p id="scan-meta">Scanned — log entries analyzed</p>
+  </div>
+
+  <!-- Stat cards -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-label">Total logs</div>
+      <div class="stat-value info" id="s-total">—</div>
+      <div class="stat-sub">Connections analyzed</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Threats found</div>
+      <div class="stat-value danger" id="s-threats">—</div>
+      <div class="stat-sub" id="s-threat-pct">of all traffic</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">DoS attacks</div>
+      <div class="stat-value danger" id="s-dos">—</div>
+      <div class="stat-sub">Flood attempts</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Port scans</div>
+      <div class="stat-value warning" id="s-probe">—</div>
+      <div class="stat-sub">Reconnaissance</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Brute force</div>
+      <div class="stat-value warning" id="s-r2l">—</div>
+      <div class="stat-sub">R2L attempts</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Privilege esc.</div>
+      <div class="stat-value danger" id="s-u2r">—</div>
+      <div class="stat-sub">U2R critical</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Anomalies</div>
+      <div class="stat-value warning" id="s-anom">—</div>
+      <div class="stat-sub">Isolation Forest</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-row">
+    <div class="chart-card">
+      <h3>Traffic classification</h3>
+      <div class="chart-wrap"><canvas id="doughnut-chart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Severity breakdown</h3>
+      <div class="chart-wrap"><canvas id="bar-chart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Breakdown bars -->
+  <div class="breakdown">
+    <h3>Threat type breakdown</h3>
+    <div id="breakdown-rows"></div>
+  </div>
+
+  <!-- Threats table -->
+  <div class="table-section">
+    <div class="table-header">
+      <h3>Detected threats <span id="threat-count-label" style="color:var(--text);font-family:var(--mono)"></span></h3>
+      <div class="filter-row">
+        <button class="filter-btn active" onclick="filterTable('all', this)">All</button>
+        <button class="filter-btn" onclick="filterTable('Critical', this)">Critical</button>
+        <button class="filter-btn" onclick="filterTable('High', this)">High</button>
+        <button class="filter-btn" onclick="filterTable('Medium', this)">Medium</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Threat type</th>
+            <th>Severity</th>
+            <th>Protocol</th>
+            <th>Service</th>
+            <th>Src bytes</th>
+            <th>Dst bytes</th>
+            <th>Confidence</th>
+            <th>Anomaly</th>
+          </tr>
+        </thead>
+        <tbody id="threat-table"></tbody>
+      </table>
+      <div class="empty-state" id="empty-msg" style="display:none">No threats found in this category.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let allThreats = [];
+
+const data = JSON.parse(sessionStorage.getItem('scanResult') || '{}');
+const s = data.summary || {};
+const results = data.results || [];
+allThreats = data.top_threats || [];
+
+document.getElementById('s-total').textContent = s.total_logs || 0;
+document.getElementById('s-threats').textContent = s.total_threats || 0;
+document.getElementById('s-threat-pct').textContent = (s.threat_percentage || 0) + '% of all traffic';
+document.getElementById('s-dos').textContent = s.dos || 0;
+document.getElementById('s-probe').textContent = s.probe || 0;
+document.getElementById('s-r2l').textContent = s.r2l || 0;
+document.getElementById('s-u2r').textContent = s.u2r || 0;
+document.getElementById('s-anom').textContent = s.anomalies || 0;
+document.getElementById('scan-meta').textContent = `Scanned ${s.total_logs || 0} log entries — ${new Date().toLocaleString()}`;
+document.getElementById('threat-count-label').textContent = `(${allThreats.length})`;
+
+// Doughnut chart
+const dCtx = document.getElementById('doughnut-chart').getContext('2d');
+new Chart(dCtx, {
+  type: 'doughnut',
+  data: {
+    labels: ['Normal', 'DoS', 'Probe', 'R2L', 'U2R'],
+    datasets: [{
+      data: [s.normal||0, s.dos||0, s.probe||0, s.r2l||0, s.u2r||0],
+      backgroundColor: ['rgba(0,212,170,0.7)', 'rgba(255,77,77,0.8)', 'rgba(255,209,102,0.8)', 'rgba(255,140,66,0.8)', 'rgba(180,50,255,0.8)'],
+      borderColor: '#111318',
+      borderWidth: 3,
+      hoverOffset: 6,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    cutout: '68%',
+    plugins: {
+      legend: { position: 'right', labels: { color: '#6b7280', font: { size: 12 }, padding: 14, boxWidth: 12, boxHeight: 12 } }
+    }
+  }
+});
+
+// Bar chart
+const bCtx = document.getElementById('bar-chart').getContext('2d');
+const sc = s.severity_counts || {};
+new Chart(bCtx, {
+  type: 'bar',
+  data: {
+    labels: ['Normal', 'Medium', 'High', 'Critical'],
+    datasets: [{
+      label: 'Count',
+      data: [sc.Normal||0, sc.Medium||0, sc.High||0, sc.Critical||0],
+      backgroundColor: ['rgba(0,212,170,0.7)', 'rgba(255,209,102,0.75)', 'rgba(255,140,66,0.8)', 'rgba(255,77,77,0.85)'],
+      borderRadius: 6, borderSkipped: false,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#6b7280', font: { size: 12 } } },
+      y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#6b7280', font: { size: 12 } }, beginAtZero: true }
+    }
+  }
+});
+
+// Breakdown bars
+const total = s.total_logs || 1;
+const threats = [
+  { label: 'Normal',  count: s.normal||0, color: '#00d4aa' },
+  { label: 'DoS',     count: s.dos||0,    color: '#ff4d4d' },
+  { label: 'Probe',   count: s.probe||0,  color: '#ffd166' },
+  { label: 'R2L',     count: s.r2l||0,    color: '#ff8c42' },
+  { label: 'U2R',     count: s.u2r||0,    color: '#c44dff' },
+];
+const bRows = document.getElementById('breakdown-rows');
+threats.forEach(t => {
+  const pct = Math.round(t.count / total * 100);
+  bRows.innerHTML += `
+    <div class="threat-row">
+      <div class="threat-label" style="color:${t.color}">${t.label}</div>
+      <div class="threat-bar-bg"><div class="threat-bar-fill" style="width:${pct}%;background:${t.color}"></div></div>
+      <div class="threat-count">${t.count}</div>
+      <div class="threat-pct">${pct}%</div>
+    </div>`;
+});
+
+// Table
+function sevClass(sev) {
+  return { Critical:'sev-critical', High:'sev-high', Medium:'sev-medium', Normal:'sev-normal' }[sev] || 'sev-normal';
+}
+
+function renderTable(rows) {
+  const tbody = document.getElementById('threat-table');
+  const empty = document.getElementById('empty-msg');
+  if (!rows.length) { tbody.innerHTML = ''; empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td>${r.row}</td>
+      <td>${r.prediction.toUpperCase()}</td>
+      <td><span class="sev-badge ${sevClass(r.severity)}">${r.severity}</span></td>
+      <td>${r.protocol}</td>
+      <td>${r.service}</td>
+      <td>${(r.src_bytes||0).toLocaleString()}</td>
+      <td>${(r.dst_bytes||0).toLocaleString()}</td>
+      <td>${r.confidence}%<span class="conf-bar"><span class="conf-fill" style="width:${r.confidence}%"></span></span></td>
+      <td>${r.anomaly ? '<span class="anom-flag">&#9888; Yes</span>' : '—'}</td>
+    </tr>`).join('');
+}
+
+function filterTable(filter, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const filtered = filter === 'all' ? allThreats : allThreats.filter(r => r.severity === filter);
+  renderTable(filtered);
+}
+
+renderTable(allThreats);
+</script>
+</body>
+</html>
